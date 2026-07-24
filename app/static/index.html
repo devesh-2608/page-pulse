@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Page Pulse — URL Auditor</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #ffffff;
+    --accent: #2563eb;
+    --text: #1e293b;
+    --muted: #64748b;
+    --good: #16a34a;
+    --bad: #dc2626;
+    --border: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: linear-gradient(180deg, #0f172a 0%, #1e293b 220px, #f1f5f9 220px);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 40px 20px 20px;
+    text-align: center;
+    color: white;
+  }
+  header h1 { margin: 0 0 8px; font-size: 2rem; }
+  header p { margin: 0; color: #cbd5e1; }
+  main {
+    flex: 1;
+    max-width: 760px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 0 20px 40px;
+  }
+  .card {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 24px;
+    margin-top: -60px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+  }
+  .input-row {
+    display: flex;
+    gap: 10px;
+  }
+  input[type="text"] {
+    flex: 1;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 1rem;
+  }
+  input[type="text"]:focus { outline: 2px solid var(--accent); }
+  button {
+    padding: 12px 22px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 1rem;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  button:disabled { background: #94a3b8; cursor: not-allowed; }
+  button:hover:not(:disabled) { background: #1d4ed8; }
+
+  #result { margin-top: 24px; }
+  .error-box {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: var(--bad);
+    padding: 14px 16px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+  }
+  .note-box {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+    padding: 14px 16px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    margin-bottom: 16px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .stat {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+  }
+  .stat .label {
+    font-size: 0.78rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin-bottom: 6px;
+  }
+  .stat .value { font-size: 1.25rem; font-weight: 700; }
+  .stat .value.good { color: var(--good); }
+  .stat .value.bad { color: var(--bad); }
+  .meta-block {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .meta-row { margin-bottom: 8px; font-size: 0.92rem; }
+  .meta-row .label { color: var(--muted); display: inline-block; width: 140px; }
+  .spinner {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.4);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  footer {
+    text-align: center;
+    padding: 18px;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🔍 Page Pulse</h1>
+  <p>Paste a URL. Get an instant audit.</p>
+</header>
+
+<main>
+  <div class="card">
+    <div class="input-row">
+      <input type="text" id="urlInput" placeholder="https://example.com" />
+      <button id="auditBtn">Audit</button>
+    </div>
+    <div id="result"></div>
+  </div>
+</main>
+
+<footer>
+  Built for <a href="https://digitalheroesco.com" target="_blank" rel="noopener">Digital Heroes Training Task</a>
+</footer>
+
+<script>
+  const input = document.getElementById('urlInput');
+  const btn = document.getElementById('auditBtn');
+  const result = document.getElementById('result');
+
+  async function runAudit() {
+    const url = input.value.trim();
+    if (!url) {
+      result.innerHTML = '<div class="error-box">Please enter a URL.</div>';
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>Auditing...';
+    result.innerHTML = '';
+
+    try {
+      const res = await fetch(`/api/audit?url=${encodeURIComponent(url)}`);
+      const data = await res.json();
+
+      if (!res.ok) {
+        result.innerHTML = `<div class="error-box"><strong>Error ${res.status}:</strong> ${escapeHtml(data.detail || 'Something went wrong.')}</div>`;
+        return;
+      }
+
+      render(data);
+    } catch (err) {
+      result.innerHTML = `<div class="error-box"><strong>Request failed:</strong> ${escapeHtml(err.message)}</div>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Audit';
+    }
+  }
+
+  function render(data) {
+    let html = '';
+
+    if (data.note) {
+      html += `<div class="note-box">${escapeHtml(data.note)}</div>`;
+    }
+
+    html += '<div class="grid">';
+    html += stat('Status Code', data.status_code, data.status_code && data.status_code < 400 ? 'good' : 'bad');
+    html += stat('Response Time', data.response_time_ms != null ? `${data.response_time_ms} ms` : '—');
+    if (data.is_html) {
+      html += stat('H1 Tags', data.h1_count);
+      html += stat('Word Count', data.word_count);
+      html += stat('Total Images', data.total_images);
+      html += stat(
+        'Missing Alt Text',
+        data.images_missing_alt,
+        data.images_missing_alt > 0 ? 'bad' : 'good'
+      );
+    }
+    html += '</div>';
+
+    if (data.is_html) {
+      html += '<div class="meta-block">';
+      html += metaRow('Title', data.title || '(none found)');
+      html += metaRow('Meta Description', data.meta_description || '(none found)');
+      html += metaRow('Final URL', data.final_url);
+      html += metaRow('Content-Type', data.content_type);
+      html += '</div>';
+    } else {
+      html += '<div class="meta-block">';
+      html += metaRow('Final URL', data.final_url);
+      html += metaRow('Content-Type', data.content_type);
+      html += '</div>';
+    }
+
+    result.innerHTML = html;
+  }
+
+  function stat(label, value, cls) {
+    return `<div class="stat">
+      <div class="label">${escapeHtml(label)}</div>
+      <div class="value ${cls || ''}">${value != null ? escapeHtml(String(value)) : '—'}</div>
+    </div>`;
+  }
+
+  function metaRow(label, value) {
+    return `<div class="meta-row"><span class="label">${escapeHtml(label)}:</span> ${escapeHtml(String(value ?? '—'))}</div>`;
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  btn.addEventListener('click', runAudit);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') runAudit(); });
+</script>
+
+</body>
+</html>
